@@ -759,26 +759,32 @@ window.__ModuleLoader__.load({
       const reviewBlock = pending.length > 0 ? h(
         React.Fragment,
         null,
-        collapsed ? h(
+        h(
           'div',
           { style: { display: 'flex', alignItems: 'center', gap: 8 } },
           h(StatusDot, { tone: 'var(--dsw-alias-state-warn-primary)' }),
           h('span', { style: { fontWeight: 600, fontSize: 12.5 } }, t('review.collapsed', { count: pending.length })),
-          h('span', { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 11.5 } }, t('review.hoverHint')),
-        ) : h(
+          collapsed ? h('span', { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 11.5 } }, t('review.hoverHint')) : null,
+        ),
+        // 2026-12-25：展开/收起要有过渡（grid-template-rows 0fr↔1fr + 透明度），不能一下子跳出来
+        h(
           'div',
-          { style: { display: 'flex', alignItems: 'flex-start', gap: 8 } },
-          h('div', { style: { marginTop: 2 } }, h(StatusDot, { tone: 'var(--dsw-alias-state-warn-primary)' })),
+          {
+            style: {
+              display: 'grid',
+              gridTemplateRows: collapsed ? '0fr' : '1fr',
+              opacity: collapsed ? 0 : 1,
+              transition: 'grid-template-rows 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease',
+            },
+            'aria-hidden': collapsed ? true : undefined,
+          },
           h(
             'div',
-            { style: { flex: 1, minWidth: 0 } },
-            h('div', { style: { fontWeight: 600, fontSize: 13 } }, t('review.title', { count: pending.length })),
+            { style: { overflow: 'hidden', minHeight: 0, transform: collapsed ? 'translateY(-6px)' : 'translateY(0)', transition: 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)' } },
             h('div', { style: { marginTop: 2, color: 'var(--dsw-alias-label-secondary)', fontSize: 12 } }, t('review.hint')),
-          ),
-        ),
-        collapsed ? null : h(
-          'div',
-          { style: { marginTop: 9, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, overflow: 'hidden' } },
+            h(
+              'div',
+              { style: { marginTop: 9, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, overflow: 'hidden' } },
           pending.length > 1 ? h(
             'label',
             { style: { display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', cursor: 'pointer', borderBottom: '1px solid var(--dsw-alias-border-l1)', color: 'var(--dsw-alias-label-secondary)', fontSize: 12 } },
@@ -802,6 +808,9 @@ window.__ModuleLoader__.load({
                 ),
               )
             }),
+          ),
+        ),
+            h('div', { style: { marginTop: 7, color: 'var(--dsw-alias-label-secondary)', fontSize: 11.5 } }, t('review.autoNote')),
           ),
         ),
         h(
@@ -836,7 +845,6 @@ window.__ModuleLoader__.load({
               : t('review.counterOff', { count: data.counter.newFiles }),
           ) : null,
         ),
-        collapsed ? null : h('div', { style: { marginTop: 7, color: 'var(--dsw-alias-label-secondary)', fontSize: 11.5 } }, t('review.autoNote')),
       ) : null
 
       return h(
