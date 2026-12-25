@@ -1,0 +1,68 @@
+{
+  "name": "dsh-session-broom",
+  "version": "0.2.0",
+  "private": true,
+  "description": "会话小扫帚：只清理本会话新产生且已确认的垃圾；不确定的先询问，达到文件阈值自动检索。Session-scoped garbage cleanup with conservative triage, user confirmation, and a configurable auto-scan threshold.",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": {
+      "default": "./lib/index.js"
+    },
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "session",
+    "cleanup",
+    "garbage",
+    "workspace"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    },
+    "compatibility": {
+      "dsh": "0.4.0-alpha.1"
+    }
+  },
+  "dshTarget": "0.4.0-alpha.1",
+  "license": "MIT",
+  "author": {
+    "name": "yashua233"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yashua233/dsh-session-broom.git"
+  },
+  "bugs": {
+    "url": "https://github.com/yashua233/dsh-session-broom/issues"
+  },
+  "homepage": "https://github.com/yashua233/dsh-session-broom#readme"
+}
