@@ -91,6 +91,29 @@ window.__ModuleLoader__.load({
         'reason.destination_exists': '原位置已有同名文件',
         'reason.trash_file_missing': '回收站副本已不存在',
         'reason.new_file': '新文件',
+        'error.cross_origin_blocked': '跨站请求被拦截',
+        'error.body_too_large': '请求内容过大',
+        'error.invalid_json': '请求格式不正确',
+        'error.invalid_session': '缺少会话标识',
+        'error.not_tracked': '这个会话当前不在清理追踪中',
+        'error.invalid_workspace': '会话的工作目录不可用',
+        'error.protected_workspace': '受保护的目录不会纳入清理',
+        'error.controller_unavailable': '当前环境拿不到会话控制器，消息没发出去',
+        'error.invalid_selection': '要确认的文件列表无效',
+        'error.invalid_settings': '设置值无效',
+        'error.invalid_path': '文件路径无效',
+        'error.protected_path': '受保护的路径不会清理',
+        'error.unsafe_file': '只处理普通的单链接文件',
+        'error.preexisting_file': '文件早于本次追踪，不会动它',
+        'error.unsafe_link': '真实路径超出了会话目录，已跳过',
+        'error.copy_verify_failed': '复制后校验不一致，已放弃',
+        'error.invalid_batch': '没有可撤销的清理批次',
+        'error.batch_not_found': '回收站里找不到这批文件',
+        'error.root_changed': '工作目录变了，停止恢复',
+        'error.restore_conflict': '有文件没能恢复，仍安全留在回收站',
+        'error.trash_file_missing': '回收站里的副本已经不在了',
+        'error.internal_error': '插件内部出错',
+        'error.disposed': '清理引擎已停止',
       },
       en: {
         'footer.label': 'Clean this session',
@@ -167,12 +190,78 @@ window.__ModuleLoader__.load({
         'reason.destination_exists': 'A file with the same name already exists there',
         'reason.trash_file_missing': 'The copy in trash no longer exists',
         'reason.new_file': 'New file',
+        'error.cross_origin_blocked': 'Cross-site request blocked',
+        'error.body_too_large': 'Request body too large',
+        'error.invalid_json': 'Malformed request',
+        'error.invalid_session': 'Missing session id',
+        'error.not_tracked': 'This session is not being tracked',
+        'error.invalid_workspace': 'The session workspace is unavailable',
+        'error.protected_workspace': 'Protected directories are never tracked',
+        'error.controller_unavailable': 'The session controller is unavailable; the message was not sent',
+        'error.invalid_selection': 'The list of files to confirm is invalid',
+        'error.invalid_settings': 'Invalid settings value',
+        'error.invalid_path': 'Invalid file path',
+        'error.protected_path': 'Protected paths are never cleaned',
+        'error.unsafe_file': 'Only regular single-link files are handled',
+        'error.preexisting_file': 'The file predates tracking and is left alone',
+        'error.unsafe_link': 'The real path is outside the session workspace; skipped',
+        'error.copy_verify_failed': 'Copy verification failed; aborted',
+        'error.invalid_batch': 'No cleanup batch to undo',
+        'error.batch_not_found': 'That batch is not in the trash',
+        'error.root_changed': 'The workspace changed; restore stopped',
+        'error.restore_conflict': 'Some files could not be restored and stay safe in trash',
+        'error.trash_file_missing': 'The trash copies are gone',
+        'error.internal_error': 'Internal plugin error',
+        'error.disposed': 'The cleanup engine has stopped',
       },
     }
 
+    // 2026-12-25：界面语言自动跟随。正常路径用宿主 ctx.locale（会自动切换并带反应式刷新），
+    //   fallback 只在拿不到宿主 locale 时用：看 <html lang>（宿主按当前语言写入，如 zh-CN / en），
+    //   没有就退回浏览器语言；除中文外都用英文（和宿主「其它语言回退 en」的规则一致）。
+    const detectLocale = () => {
+      let tag = ''
+      try { tag = (typeof document !== 'undefined' && document.documentElement && document.documentElement.lang) || '' } catch { /* ignore */ }
+      if (!tag) {
+        try {
+          const nav = typeof navigator !== 'undefined' ? navigator : null
+          tag = (nav && ((nav.languages && nav.languages[0]) || nav.language)) || ''
+        } catch { /* ignore */ }
+      }
+      return /^zh\b/i.test(String(tag)) ? 'zh' : 'en'
+    }
+
     const fallback = (key, params) => {
-      const template = DICT.zh[key] ?? key
+      const dict = DICT[detectLocale()] || DICT.en
+      const template = dict[key] ?? DICT.en[key] ?? key
       return String(template).replace(/\{(\w+)\}/g, (_match, name) => params && name in params ? String(params[name]) : `{${name}}`)
+    }
+
+    /** 当前界面语言 id（给发给 AI 的中文/英文提示词用）。 */
+    const localeTagOf = (locale) => {
+      try {
+        const active = locale && typeof locale.getSnapshot === 'function' ? locale.getSnapshot()?.active : ''
+        if (typeof active === 'string' && active) return active
+      } catch { /* ignore */ }
+      return detectLocale()
+    }
+
+    /**
+     * 2026-12-25：宿主的 slot 只在插槽重新渲染时才把新文案送进来；注进来的 t 虽然每次都读
+     * 最新语言，组件本身不重渲染就看不到变化。这里直接订阅宿主 locale 的 revision 强制刷新。
+     */
+    const useLocaleRevision = (locale) => {
+      const subscribe = useCallback((listener) => {
+        if (locale && typeof locale.subscribe === 'function') return locale.subscribe(listener)
+        return () => {}
+      }, [locale])
+      const read = useCallback(() => {
+        try {
+          if (locale && typeof locale.getSnapshot === 'function') return Number(locale.getSnapshot()?.revision) || 0
+        } catch { /* ignore */ }
+        return 0
+      }, [locale])
+      useSyncExternalStore(subscribe, read, read)
     }
 
     const formatBytes = (value) => {
@@ -190,7 +279,16 @@ window.__ModuleLoader__.load({
       return text === key ? t('reason.new_file') : text
     }
 
-    const errorText = (error) => String(error && error.message ? error.message : error)
+    // 服务端错误统一带 error 代码；按代码查词典，查不到才用服务端原话。
+    const errorText = (t, error) => {
+      const code = error && typeof error === 'object' && typeof error.code === 'string' ? error.code : ''
+      if (code && typeof t === 'function') {
+        const key = `error.${code}`
+        const text = t(key)
+        if (text && text !== key) return text
+      }
+      return String(error && error.message ? error.message : error)
+    }
 
     async function requestJson(url, options) {
       const response = await fetch(url, {
@@ -293,7 +391,7 @@ window.__ModuleLoader__.load({
           entry.error = null
         })
         .catch((error) => {
-          entry.error = errorText(error)
+          entry.error = error
         })
         .finally(() => {
           entry.loading = false
@@ -374,6 +472,8 @@ window.__ModuleLoader__.load({
     function FooterCleanButton(props) {
       const wide = Boolean(props && props.wide)
       const t = typeof props?.t === 'function' ? props.t : fallback
+      const locale = props?.locale ?? null
+      useLocaleRevision(locale)
       const sessionId = useActiveSession()
       const snapshot = useBroomStatus(sessionId)
       const data = snapshot.data
@@ -420,7 +520,7 @@ window.__ModuleLoader__.load({
           else if (Number(result.pendingCount) > 0) showFlash({ kind: 'pending', count: Number(result.pendingCount) }, 3000)
           else showFlash({ kind: 'nothing' }, 2800)
         } catch (error) {
-          if (alive.current) showFlash({ kind: 'error', message: errorText(error) }, 6000)
+          if (alive.current) showFlash({ kind: 'error', message: errorText(t, error) }, 6000)
         } finally {
           if (alive.current) setBusy(false)
         }
@@ -429,8 +529,8 @@ window.__ModuleLoader__.load({
       let label = t('footer.label')
       let title = t('footer.hint')
       if (!sessionId) title = t('footer.noSession')
-      else if (!data) title = snapshot.error ? errorText(snapshot.error) : t('footer.loading')
-      else if (!tracked) title = data.message || snapshot.error || t('footer.failed')
+      else if (!data) title = snapshot.error ? errorText(t, snapshot.error) : t('footer.loading')
+      else if (!tracked) title = data.error ? errorText(t, { code: data.error, message: data.message }) : snapshot.error ? errorText(t, snapshot.error) : t('footer.failed')
       else if (data.counter) {
         const counterText = data.autoEnabled
           ? t('review.counter', { count: data.counter.newFiles, threshold: data.thresholdFiles })
@@ -466,7 +566,7 @@ window.__ModuleLoader__.load({
           onMouseEnter: () => setHover(true),
           onMouseLeave: () => setHover(false),
           title,
-          'aria-label': `${label}${pendingSuffix}：${title}`,
+          'aria-label': `${label}${pendingSuffix}: ${title}`,
           'aria-busy': busy,
           'data-dsh-session-broom': 'footer',
           style: {
@@ -511,6 +611,8 @@ window.__ModuleLoader__.load({
     function ReviewDock(props) {
       const sessionId = props?.sessionId
       const t = typeof props?.t === 'function' ? props.t : fallback
+      const locale = props?.locale ?? null
+      useLocaleRevision(locale)
       useLayoutEffect(() => {
         if (sessionId) activeSession.set(sessionId)
         return () => { if (sessionId) activeSession.clear(sessionId) }
@@ -693,7 +795,7 @@ window.__ModuleLoader__.load({
             setDeepOffer(true)
           }
         } catch (failure) {
-          setError(errorText(failure))
+          setError(errorText(t, failure))
         } finally {
           setBusy(false)
         }
@@ -704,14 +806,14 @@ window.__ModuleLoader__.load({
         setBusy(true)
         setError('')
         try {
-          const result = await postJson('/dsh-session-broom/ask', { sessionId })
+          const result = await postJson('/dsh-session-broom/ask', { sessionId, locale: localeTagOf(locale) })
           // 点过「你帮我看看」之后就把「要不要深度清理」那行收起来，别让它挂在那儿像没点动
           clearDeepOffer(sessionId)
           setDeepOffer(false)
           if (result && result.sent) showNotice({ kind: 'asked', count: Number(result.count) || pending.length }, 8000)
           else showNotice({ kind: 'askNone', count: 0 }, 3000)
         } catch (failure) {
-          setError(errorText(failure))
+          setError(errorText(t, failure))
         } finally {
           setBusy(false)
         }
@@ -722,12 +824,12 @@ window.__ModuleLoader__.load({
         setBusy(true)
         setError('')
         try {
-          await postJson('/dsh-session-broom/deep-clean', { sessionId })
+          await postJson('/dsh-session-broom/deep-clean', { sessionId, locale: localeTagOf(locale) })
           clearDeepOffer(sessionId)
           setDeepOffer(false)
           showNotice({ kind: 'deepAsked' }, 8000)
         } catch (failure) {
-          setError(errorText(failure))
+          setError(errorText(t, failure))
         } finally {
           setBusy(false)
         }
@@ -754,7 +856,7 @@ window.__ModuleLoader__.load({
           }
         } catch (failure) {
           const retryable = failure?.code === 'restore_conflict'
-          showNotice({ kind: 'error', message: errorText(failure), ...(retryable ? { batchId } : {}) }, retryable ? 0 : 8000)
+          showNotice({ kind: 'error', message: errorText(t, failure), ...(retryable ? { batchId } : {}) }, retryable ? 0 : 8000)
         } finally {
           setBusy(false)
         }
@@ -770,7 +872,7 @@ window.__ModuleLoader__.load({
       if (!sessionId) return null
       if (!data) {
         const detail = snapshot.error
-          ? h('div', { style: { padding: '8px 12px', fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, t('review.error', { message: errorText(snapshot.error) }))
+          ? h('div', { style: { padding: '8px 12px', fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, t('review.error', { message: errorText(t, snapshot.error) }))
           : null
         return h(React.Fragment, null, liveRegion, detail)
       }
@@ -1010,6 +1112,8 @@ window.__ModuleLoader__.load({
 
     function SettingsPanel(props) {
       const t = typeof props?.t === 'function' ? props.t : fallback
+      const locale = props?.locale ?? null
+      useLocaleRevision(locale)
       const [form, setForm] = useState(null)
       const [trash, setTrash] = useState(null)
       const [busy, setBusy] = useState(false)
@@ -1024,7 +1128,7 @@ window.__ModuleLoader__.load({
             setForm({ ...data.settings })
             setTrash(data.trash || null)
           })
-          .catch((error) => { if (alive) setLoadError(errorText(error)) })
+          .catch((error) => { if (alive) setLoadError(errorText(t, error)) })
         return () => { alive = false }
       }, [])
 
@@ -1048,7 +1152,7 @@ window.__ModuleLoader__.load({
           setNote(t('settings.saved'))
           for (const id of statusEntries.keys()) refreshStatus(id, true)
         } catch (error) {
-          setNote(errorText(error))
+          setNote(errorText(t, error))
         } finally {
           setBusy(false)
         }
@@ -1148,7 +1252,7 @@ window.__ModuleLoader__.load({
             id: 'dsh-session-broom-action',
             order: 21,
             label: () => t('footer.label'),
-            inject: () => ({ t }),
+            inject: () => ({ t, locale: ctx.locale ?? null }),
           },
           FooterCleanButton,
         ))
@@ -1159,7 +1263,7 @@ window.__ModuleLoader__.load({
             id: 'dsh-session-broom-review',
             order: 40,
             label: () => t('settings.title'),
-            inject: () => ({ t }),
+            inject: () => ({ t, locale: ctx.locale ?? null }),
           },
           ReviewDock,
         ))
@@ -1170,7 +1274,7 @@ window.__ModuleLoader__.load({
             id: 'dsh-session-broom-settings',
             order: 80,
             label: () => t('settings.title'),
-            inject: () => ({ t }),
+            inject: () => ({ t, locale: ctx.locale ?? null }),
           },
           SettingsPanel,
         ))

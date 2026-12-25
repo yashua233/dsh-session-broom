@@ -1,8 +1,8 @@
 {
   "name": "dsh-session-broom",
-  "version": "0.3.9",
+  "version": "0.4.0",
   "private": true,
-  "description": "会话小扫帚：只清理本会话新产生且已确认的垃圾；不确定的先询问，达到文件阈值自动检索。Session-scoped garbage cleanup with conservative triage, user confirmation, and a configurable auto-scan threshold.",
+  "description": "会话小扫帚：只清理本会话新产生且已确认的垃圾；不确定的先询问，支持 AI 代看、深度清理、悬停果冻面板与撤销回收站。界面自动跟随 DSH 中英文。 / Session Broom: session-scoped garbage cleanup with conservative triage, user confirmation, AI review, deep clean, undoable trash and a jelly hover panel; UI follows the DSH language.",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
@@ -21,7 +21,8 @@
     "locale/*.json",
     "icon.svg",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "README.en.md"
   ],
   "keywords": [
     "dsh",
