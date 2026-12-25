@@ -239,6 +239,29 @@ window.__ModuleLoader__.load({
       )
     }
 
+    // 2026-12-25：常规清理做完后（包括「没有垃圾可清」）→ 询问要不要深度清理。
+    //   FooterCleanButton 和 ReviewDock 是两个组件，用这个小 store 传话。
+    const deepOfferRequests = new Map()
+    const deepOfferListeners = new Set()
+    const pingDeepOffer = () => { for (const listener of [...deepOfferListeners]) listener() }
+    function requestDeepOffer(sessionId) {
+      if (!sessionId) return
+      deepOfferRequests.set(sessionId, Date.now())
+      pingDeepOffer()
+    }
+    function clearDeepOffer(sessionId) {
+      if (!sessionId || !deepOfferRequests.has(sessionId)) return
+      deepOfferRequests.delete(sessionId)
+      pingDeepOffer()
+    }
+    function useDeepOfferRequest(sessionId) {
+      return useSyncExternalStore(
+        (listener) => { deepOfferListeners.add(listener); return () => deepOfferListeners.delete(listener) },
+        () => (sessionId ? deepOfferRequests.get(sessionId) || 0 : 0),
+        () => 0,
+      )
+    }
+
     const statusEntries = new Map()
 
     function statusEntry(id) {
@@ -387,6 +410,7 @@ window.__ModuleLoader__.load({
         try {
           const result = await postJson('/dsh-session-broom/quick-clean', { sessionId })
           await refreshStatus(sessionId, true)
+          requestDeepOffer(sessionId)
           if (!alive.current) return
           if (Number(result.cleaned) > 0) showFlash({ kind: 'cleaned', count: Number(result.cleaned) }, 4200)
           else if (Number(result.pendingCount) > 0) showFlash({ kind: 'pending', count: Number(result.pendingCount) }, 3000)
@@ -497,6 +521,10 @@ window.__ModuleLoader__.load({
       const [error, setError] = useState('')
       const [notice, setNotice] = useState(null)
       const [deepOffer, setDeepOffer] = useState(false)
+      const deepRequest = useDeepOfferRequest(sessionId)
+      useEffect(() => {
+        if (deepRequest) setDeepOffer(true)
+      }, [deepRequest])
       const noticeTimer = useRef(null)
       const lastBatch = data?.lastBatch
 
@@ -588,6 +616,7 @@ window.__ModuleLoader__.load({
         setError('')
         try {
           await postJson('/dsh-session-broom/deep-clean', { sessionId })
+          clearDeepOffer(sessionId)
           setDeepOffer(false)
           showNotice({ kind: 'deepAsked' }, 8000)
         } catch (failure) {
@@ -676,7 +705,7 @@ window.__ModuleLoader__.load({
         { style: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 8 }, 'data-dsh-session-broom': 'deep-offer' },
         h('span', { style: { fontSize: 12.5 } }, t('review.deepOffer')),
         h('button', { type: 'button', disabled: busy, onClick: deepClean, style: secondaryButton, 'data-dsh-session-broom': 'deep-clean' }, t('review.deepClean')),
-        h('button', { type: 'button', disabled: busy, onClick: () => setDeepOffer(false), style: secondaryButton, 'data-dsh-session-broom': 'deep-decline' }, t('review.deepNo')),
+        h('button', { type: 'button', disabled: busy, onClick: () => { clearDeepOffer(sessionId); setDeepOffer(false) }, style: secondaryButton, 'data-dsh-session-broom': 'deep-decline' }, t('review.deepNo')),
       ) : null
 
       const noticeTone = notice?.kind === 'error' ? 'review.error' : 'review.cleaned'
