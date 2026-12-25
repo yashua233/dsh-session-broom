@@ -36,6 +36,10 @@ window.__ModuleLoader__.load({
         'review.askAIHint': '把这几项发给当前会话的 AI，让它读完给个主意（不会自动删）',
         'review.asked': '已把 {count} 个文件发给 AI，等它回答（看上面的对话）',
         'review.askNone': '没有待确认的文件',
+        'review.deepOffer': '常规清理做完了。要不要再做一次深度清理？',
+        'review.deepClean': '深度清理',
+        'review.deepNo': '不用了',
+        'review.deepAsked': '已把深度清理交给 AI，等它动手（看上面的对话）',
         'review.working': '正在处理…',
         'review.loading': '正在读取本会话的新文件…',
         'review.error': '处理失败：{message}',
@@ -106,6 +110,10 @@ window.__ModuleLoader__.load({
         'review.askAIHint': 'Send these items to the AI in this session for a read-only verdict (no automatic delete)',
         'review.asked': 'Sent {count} files to the AI — see its reply above',
         'review.askNone': 'Nothing to review',
+        'review.deepOffer': 'Routine cleanup is done. Do a deep clean as well?',
+        'review.deepClean': 'Deep clean',
+        'review.deepNo': 'Not now',
+        'review.deepAsked': 'Handed the deep clean to the AI — see the conversation above',
         'review.working': 'Working…',
         'review.loading': 'Reading new files in this session…',
         'review.error': 'Could not complete: {message}',
@@ -488,6 +496,7 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = useState(false)
       const [error, setError] = useState('')
       const [notice, setNotice] = useState(null)
+      const [deepOffer, setDeepOffer] = useState(false)
       const noticeTimer = useRef(null)
       const lastBatch = data?.lastBatch
 
@@ -521,6 +530,7 @@ window.__ModuleLoader__.load({
           count: Number(lastBatch.moved) || 0,
           bytes: Number(lastBatch.bytes) || 0,
         }, 0)
+        if (Number(lastBatch.moved) > 0) setDeepOffer(true)
       }, [lastBatch && lastBatch.id])
 
       const toggle = (path) => {
@@ -547,6 +557,8 @@ window.__ModuleLoader__.load({
           setSelected(new Set())
           if (keepAll) {
             showNotice({ kind: 'kept', count: Number(result.kept) || 0 }, 4500)
+          } else if (Number(result.cleaned) > 0) {
+            setDeepOffer(true)
           }
         } catch (failure) {
           setError(errorText(failure))
@@ -563,6 +575,21 @@ window.__ModuleLoader__.load({
           const result = await postJson('/dsh-session-broom/ask', { sessionId })
           if (result && result.sent) showNotice({ kind: 'asked', count: Number(result.count) || pending.length }, 8000)
           else showNotice({ kind: 'askNone', count: 0 }, 3000)
+        } catch (failure) {
+          setError(errorText(failure))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const deepClean = async () => {
+        if (busy) return
+        setBusy(true)
+        setError('')
+        try {
+          await postJson('/dsh-session-broom/deep-clean', { sessionId })
+          setDeepOffer(false)
+          showNotice({ kind: 'deepAsked' }, 8000)
         } catch (failure) {
           setError(errorText(failure))
         } finally {
@@ -611,7 +638,7 @@ window.__ModuleLoader__.load({
           : null
         return h(React.Fragment, null, liveRegion, detail)
       }
-      if (pending.length === 0 && !notice) return h(React.Fragment, null, liveRegion)
+      if (pending.length === 0 && !notice && !deepOffer) return h(React.Fragment, null, liveRegion)
 
       const allSelected = pending.length > 0 && selected.size === pending.length
       const selectAll = () => {
@@ -643,6 +670,15 @@ window.__ModuleLoader__.load({
         opacity: busy ? 0.55 : 1,
       }
 
+      // 2026-12-25：「常规清理做完 → 要不要再来一次深度清理（交给当前会话 AI 自己清）」
+      const deepOfferBlock = deepOffer ? h(
+        'div',
+        { style: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 8 }, 'data-dsh-session-broom': 'deep-offer' },
+        h('span', { style: { fontSize: 12.5 } }, t('review.deepOffer')),
+        h('button', { type: 'button', disabled: busy, onClick: deepClean, style: secondaryButton, 'data-dsh-session-broom': 'deep-clean' }, t('review.deepClean')),
+        h('button', { type: 'button', disabled: busy, onClick: () => setDeepOffer(false), style: secondaryButton, 'data-dsh-session-broom': 'deep-decline' }, t('review.deepNo')),
+      ) : null
+
       const noticeTone = notice?.kind === 'error' ? 'review.error' : 'review.cleaned'
       const noticeBlock = notice ? h(
         'div',
@@ -663,7 +699,9 @@ window.__ModuleLoader__.load({
                     ? t('review.asked', { count: notice.count })
                     : notice.kind === 'askNone'
                       ? t('review.askNone')
-                      : t('review.undoFailed', { message: notice.message }),
+                      : notice.kind === 'deepAsked'
+                        ? t('review.deepAsked')
+                        : t('review.undoFailed', { message: notice.message }),
         ),
         notice.batchId ? h(
           'button',
@@ -763,6 +801,7 @@ window.__ModuleLoader__.load({
           'div',
           { style: containerStyle, 'data-dsh-session-broom': 'dock' },
           noticeBlock,
+          deepOfferBlock,
           noticeBlock && reviewBlock ? h('div', { style: { height: 1, background: 'var(--dsw-alias-border-l1)', margin: '9px 0' } }) : null,
           reviewBlock,
         ),
