@@ -549,81 +549,86 @@ window.__ModuleLoader__.load({
       }
       useEffect(() => () => { if (hoverTimer.current) clearTimeout(hoverTimer.current) }, [])
       const showList = pending.length > 0 && hovered
-      // 展开/收起用 Web Animations API 直接对 height 做过渡（grid-template-rows 那种每帧重排会卡）
-      const expandRef = useRef(null)
-      const expandAnim = useRef(null)
-      const innerAnim = useRef(null)
-      const expandShown = useRef(false)
-      const expandEl = useRef(null)
+      // 2026-12-25 v0.3.9：卡顿的根子是展开内容在正常文档流里 —— 每帧改高度都要把上方整条对话重新排版，
+      //   再加上 scaleY 让文字逐帧重绘、boxShadow 逐帧重光栅。现在改成顶层弹出层（popover，顶层不受容器
+      //   overflow 裁剪），不占文档流、不推对话；动画只动 transform / opacity，交给合成器，不触发布局和重绘。
+      const popRef = useRef(null)
+      const glowRef = useRef(null)
+      const popAnim = useRef(null)
+      const popMounted = useRef(false)
+      const placePopover = () => {
+        const el = popRef.current
+        const anchor = hoverEl.current
+        if (!el || !anchor) return
+        const r = anchor.getBoundingClientRect()
+        const left = Math.max(8, r.left)
+        const width = Math.min(r.right, window.innerWidth - 8) - left
+        el.style.left = left + 'px'
+        el.style.width = Math.max(240, width) + 'px'
+        el.style.bottom = Math.max(8, window.innerHeight - r.top + 8) + 'px'
+      }
       useLayoutEffect(() => {
-        const el = expandRef.current
-        if (!el) { expandEl.current = null; return }
-        if (expandEl.current !== el) {
-          expandEl.current = el
-          expandShown.current = showList
-          el.style.height = showList ? 'auto' : '0px'
-          return
+        const el = popRef.current
+        if (!el) { popMounted.current = false; return }
+        let first = false
+        if (!popMounted.current) {
+          popMounted.current = true
+          first = true
+          try { if (typeof el.showPopover === 'function' && !el.matches(':popover-open')) el.showPopover() } catch { /* ignore */ }
+          el.style.opacity = '0'
+          el.style.visibility = 'hidden'
+          el.style.pointerEvents = 'none'
         }
-        if (expandAnim.current) { try { expandAnim.current.cancel() } catch { /* ignore */ } expandAnim.current = null }
-        const inner = el.firstElementChild
-        const full = inner ? Math.ceil(inner.getBoundingClientRect().height) : el.scrollHeight
-        const was = expandShown.current
-        expandShown.current = showList
-        if (was === showList) {
-          el.style.height = showList ? 'auto' : '0px'
-          return
-        }
-        const from = showList ? 0 : full
-        el.style.height = from + 'px'
-        void el.offsetHeight
-        // 2026-12-25：果冻感 —— 高度先冲过头再回弹（0 → 104.5% → 98.5% → 100%），内容配一点 scaleY 挤压回弹
-        const heightFrames = showList
-          ? [
-              { height: '0px', offset: 0 },
-              { height: Math.round(full * 1.045) + 'px', offset: 0.58 },
-              { height: Math.round(full * 0.985) + 'px', offset: 0.8 },
-              { height: full + 'px', offset: 1 },
-            ]
-          : [
-              { height: full + 'px', offset: 0 },
-              { height: Math.round(full * 0.94) + 'px', offset: 0.35 },
-              { height: '0px', offset: 1 },
-            ]
-        const anim = el.animate(heightFrames, { duration: showList ? 520 : 260, easing: 'ease-in-out' })
-        expandAnim.current = anim
-        // 布灵布灵：展开时一圈淡蓝亮光跟着弹一下
+        if (popAnim.current) { try { popAnim.current.cancel() } catch { /* ignore */ } popAnim.current = null }
         if (showList) {
-          el.animate(
+          placePopover()
+          el.style.visibility = 'visible'
+          el.style.pointerEvents = 'auto'
+          el.style.opacity = '1'
+          // 果冻回弹：整体从扁到略冲过头再落定（纯 transform，不引起排版）
+          const anim = el.animate(
             [
-              { boxShadow: '0 0 0 0 rgba(140, 200, 255, 0)', offset: 0 },
-              { boxShadow: '0 0 0 4px rgba(140, 200, 255, 0.22)', offset: 0.4 },
-              { boxShadow: '0 0 0 0 rgba(140, 200, 255, 0)', offset: 1 },
+              { transform: 'translateY(16px) scale(0.9, 0.55)', opacity: 0, offset: 0 },
+              { transform: 'translateY(-2px) scale(1.018, 1.035)', opacity: 1, offset: 0.62 },
+              { transform: 'translateY(0) scale(0.995, 0.992)', opacity: 1, offset: 0.82 },
+              { transform: 'translateY(0) scale(1, 1)', opacity: 1, offset: 1 },
             ],
-            { duration: 620, easing: 'ease-out' },
+            { duration: 440, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
           )
-        }
-        if (inner && typeof inner.animate === 'function') {
-          if (innerAnim.current) { try { innerAnim.current.cancel() } catch { /* ignore */ } }
-          innerAnim.current = inner.animate(
-            showList
-              ? [
-                  { transform: 'scaleY(0.82)', offset: 0 },
-                  { transform: 'scaleY(1.035)', offset: 0.6 },
-                  { transform: 'scaleY(0.99)', offset: 0.8 },
-                  { transform: 'scaleY(1)', offset: 1 },
-                ]
-              : [
-                  { transform: 'scaleY(1)', offset: 0 },
-                  { transform: 'scaleY(0.95)', offset: 0.5 },
-                  { transform: 'scaleY(0.92)', offset: 1 },
-                ],
-            { duration: showList ? 520 : 240, easing: 'ease-out' },
+          popAnim.current = anim
+          anim.onfinish = () => { if (popAnim.current === anim) popAnim.current = null }
+          const glow = glowRef.current
+          if (glow && typeof glow.animate === 'function') {
+            glow.animate(
+              [{ opacity: 0, offset: 0 }, { opacity: 1, offset: 0.35 }, { opacity: 0, offset: 1 }],
+              { duration: 640, easing: 'ease-out' },
+            )
+          }
+        } else if (!first) {
+          const anim = el.animate(
+            [
+              { transform: 'translateY(0) scale(1, 1)', opacity: 1, offset: 0 },
+              { transform: 'translateY(10px) scale(0.95, 0.72)', opacity: 0, offset: 1 },
+            ],
+            { duration: 170, easing: 'cubic-bezier(0.4, 0, 1, 1)' },
           )
-        }
-        anim.onfinish = () => {
-          if (expandAnim.current === anim) { expandAnim.current = null; el.style.height = showList ? 'auto' : '0px' }
+          popAnim.current = anim
+          anim.onfinish = () => {
+            if (popAnim.current !== anim) return
+            popAnim.current = null
+            el.style.opacity = '0'
+            el.style.visibility = 'hidden'
+            el.style.pointerEvents = 'none'
+          }
         }
       }, [showList, pending.length])
+      useEffect(() => {
+        if (!showList) return undefined
+        const onMove = () => placePopover()
+        window.addEventListener('resize', onMove)
+        window.addEventListener('scroll', onMove, true)
+        return () => { window.removeEventListener('resize', onMove); window.removeEventListener('scroll', onMove, true) }
+      }, [showList])
       const noticeTimer = useRef(null)
       const lastBatch = data?.lastBatch
 
@@ -859,13 +864,48 @@ window.__ModuleLoader__.load({
           h('span', { style: { fontWeight: 600, fontSize: 12.5 } }, t('review.collapsed', { count: pending.length })),
           collapsed ? h('span', { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 11.5 } }, t('review.hoverHint')) : null,
         ),
-        // 2026-12-25：展开/收起用 WAAPI 直接对 height 做过渡（平滑），别一下子跳出来
+        // 2026-12-25 v0.3.9：展开内容是顶层弹出层（popover），脱离文档流，不会推动上方对话
         h(
           'div',
-          { ref: expandRef, style: { overflow: 'hidden', opacity: collapsed ? 0 : 1, transition: 'opacity 200ms ease' }, 'aria-hidden': collapsed ? true : undefined },
+          {
+            ref: popRef,
+            popover: 'manual',
+            'data-dsh-session-broom': 'review-popover',
+            'aria-hidden': showList ? undefined : true,
+            style: {
+              position: 'fixed',
+              inset: 'auto',
+              margin: 0,
+              padding: 0,
+              border: 'none',
+              background: 'transparent',
+              overflow: 'visible',
+              color: 'inherit',
+              left: 0,
+              bottom: 0,
+              width: 320,
+              maxWidth: 'calc(100vw - 16px)',
+              transformOrigin: 'center bottom',
+              opacity: 0,
+              visibility: 'hidden',
+              pointerEvents: 'none',
+            },
+          },
           h(
             'div',
-            { style: { display: 'flow-root', transformOrigin: 'top center' } },
+            {
+              style: {
+                position: 'relative',
+                padding: '10px 12px 11px',
+                background: 'var(--dsw-alias-bg-layer-1)',
+                border: '1px solid var(--dsw-alias-border-l2)',
+                borderRadius: 10,
+                boxShadow: '0 12px 30px rgba(0, 0, 0, 0.28)',
+                color: 'var(--dsw-alias-label-primary)',
+                fontSize: 13,
+                lineHeight: 1.45,
+              },
+            },
             h('div', { style: { marginTop: 2, color: 'var(--dsw-alias-label-secondary)', fontSize: 12 } }, t('review.hint')),
             h(
               'div',
@@ -896,6 +936,18 @@ window.__ModuleLoader__.load({
           ),
         ),
             h('div', { style: { marginTop: 7, color: 'var(--dsw-alias-label-secondary)', fontSize: 11.5 } }, t('review.autoNote')),
+            h('div', {
+              ref: glowRef,
+              'aria-hidden': true,
+              style: {
+                position: 'absolute',
+                inset: 2,
+                borderRadius: 9,
+                pointerEvents: 'none',
+                opacity: 0,
+                boxShadow: '0 0 0 4px rgba(140, 200, 255, 0.22), 0 0 26px 4px rgba(140, 200, 255, 0.38)',
+              },
+            }),
           ),
         ),
         h(
