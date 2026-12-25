@@ -28,6 +28,8 @@ window.__ModuleLoader__.load({
         'footer.failed': '清理失败',
         'review.title': '本会话有 {count} 个文件不确定是不是垃圾',
         'review.hint': '它们仍原样保留。只勾选你确认要清理的；文件会移到可撤销的回收站。',
+        'review.collapsed': '{count} 个文件待确认',
+        'review.hoverHint': '鼠标移上来展开',
         'review.selectFile': '选择清理 {name}',
         'review.selectAll': '全选这 {count} 个待确认文件',
         'review.clean': '移到回收站（{count}）',
@@ -102,6 +104,8 @@ window.__ModuleLoader__.load({
         'footer.failed': 'Cleanup failed',
         'review.title': '{count} new files may not be garbage',
         'review.hint': 'They are still untouched. Tick only what you confirm should go; files move to a restorable trash.',
+        'review.collapsed': '{count} files to review',
+        'review.hoverHint': 'Hover to expand',
         'review.selectFile': 'Select {name} for cleanup',
         'review.selectAll': 'Select all {count} files to review',
         'review.clean': 'Move to trash ({count})',
@@ -525,6 +529,8 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         if (deepRequest) setDeepOffer(true)
       }, [deepRequest])
+      // 2026-12-25：待确认面板平时收成一个小条，鼠标移上去（或键盘 focus）才展开完整列表
+      const [hovered, setHovered] = useState(false)
       const noticeTimer = useRef(null)
       const lastBatch = data?.lastBatch
 
@@ -749,10 +755,17 @@ window.__ModuleLoader__.load({
         ),
       ) : null
 
+      const collapsed = pending.length > 0 && !hovered
       const reviewBlock = pending.length > 0 ? h(
         React.Fragment,
         null,
-        h(
+        collapsed ? h(
+          'div',
+          { style: { display: 'flex', alignItems: 'center', gap: 8 } },
+          h(StatusDot, { tone: 'var(--dsw-alias-state-warn-primary)' }),
+          h('span', { style: { fontWeight: 600, fontSize: 12.5 } }, t('review.collapsed', { count: pending.length })),
+          h('span', { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 11.5 } }, t('review.hoverHint')),
+        ) : h(
           'div',
           { style: { display: 'flex', alignItems: 'flex-start', gap: 8 } },
           h('div', { style: { marginTop: 2 } }, h(StatusDot, { tone: 'var(--dsw-alias-state-warn-primary)' })),
@@ -763,7 +776,7 @@ window.__ModuleLoader__.load({
             h('div', { style: { marginTop: 2, color: 'var(--dsw-alias-label-secondary)', fontSize: 12 } }, t('review.hint')),
           ),
         ),
-        h(
+        collapsed ? null : h(
           'div',
           { style: { marginTop: 9, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, overflow: 'hidden' } },
           pending.length > 1 ? h(
@@ -823,7 +836,7 @@ window.__ModuleLoader__.load({
               : t('review.counterOff', { count: data.counter.newFiles }),
           ) : null,
         ),
-        h('div', { style: { marginTop: 7, color: 'var(--dsw-alias-label-secondary)', fontSize: 11.5 } }, t('review.autoNote')),
+        collapsed ? null : h('div', { style: { marginTop: 7, color: 'var(--dsw-alias-label-secondary)', fontSize: 11.5 } }, t('review.autoNote')),
       ) : null
 
       return h(
@@ -832,7 +845,14 @@ window.__ModuleLoader__.load({
         liveRegion,
         h(
           'div',
-          { style: containerStyle, 'data-dsh-session-broom': 'dock' },
+          {
+            style: containerStyle,
+            'data-dsh-session-broom': 'dock',
+            onMouseEnter: () => setHovered(true),
+            onMouseLeave: () => setHovered(false),
+            onFocus: () => setHovered(true),
+            onBlur: () => setHovered(false),
+          },
           noticeBlock,
           deepOfferBlock,
           errorBlock,
