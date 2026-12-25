@@ -1,0 +1,7 @@
+# dsh-session-broom bundle patch
+#
+# 单行插入；阈值等运行设置保存在 $DSH_HOME/session-broom/settings.json，
+# 由插件设置面板「会话垃圾清理」读写，避免这里的静态 config 盖掉界面设置。
+- insert:
+    - id: dsh-session-broom
+      name: 'dsh-session-broom'
