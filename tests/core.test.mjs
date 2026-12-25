@@ -71,6 +71,12 @@ test('分类：只把明确临时垃圾归为可直接清理，其余可疑项�
     ['.pytest_cache/v/cache/nodeids', 'project_cache'],
     ['a.swp', 'editor_swap'],
     ['crash.dmp', 'crash_dump'],
+    // 2026-12-25 加：LibreOffice 锁、Jupyter/Hypothesis 缓存、Java 堆转储、core.<pid>
+    ['.~lock.报告.docx#', 'office_temp'],
+    ['jupyter/.ipynb_checkpoints/x-checkpoint.ipynb', 'project_cache'],
+    ['.hypothesis/examples/abc', 'project_cache'],
+    ['heap.hprof', 'crash_dump'],
+    ['core.12345', 'crash_dump'],
   ]) {
     assert.deepEqual(classifyFile(rel), { grade: 'garbage', reason }, rel)
   }
@@ -83,10 +89,12 @@ test('分类：只把明确临时垃圾归为可直接清理，其余可疑项�
     ['downloads/file.part', 'partial_download'],
     ['tmp/unsaved.dat', 'temp_dir'],
     ['profile.cpuprofile', 'generated_output'],
+    ['desktop.ini', 'os_junk'],
+    ['paper.aux', 'generated_output'],
   ]) {
     assert.deepEqual(classifyFile(rel), { grade: 'review', reason }, rel)
   }
-  for (const rel of ['report.md', 'src/main.py', 'package-lock.json', '附件/最终版.docx', 'assets/cover.png']) {
+  for (const rel of ['report.md', 'src/main.py', 'package-lock.json', '附件/最终版.docx', 'assets/cover.png', 'debugger.py', 'deps.lock']) {
     assert.equal(classifyFile(rel).grade, 'normal', rel)
   }
 })

@@ -601,6 +601,9 @@ window.__ModuleLoader__.load({
         setError('')
         try {
           const result = await postJson('/dsh-session-broom/ask', { sessionId })
+          // 点过「你帮我看看」之后就把「要不要深度清理」那行收起来，别让它挂在那儿像没点动
+          clearDeepOffer(sessionId)
+          setDeepOffer(false)
           if (result && result.sent) showNotice({ kind: 'asked', count: Number(result.count) || pending.length }, 8000)
           else showNotice({ kind: 'askNone', count: 0 }, 3000)
         } catch (failure) {
