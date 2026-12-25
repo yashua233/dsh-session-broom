@@ -531,6 +531,23 @@ window.__ModuleLoader__.load({
       }, [deepRequest])
       // 2026-12-25：待确认面板平时收成一个小条，鼠标移上去（或键盘 focus）才展开完整列表
       const [hovered, setHovered] = useState(false)
+      // 2026-12-25：鼠标飞快划过 / 面板还在动的时候 enter/leave 会连着触发，框框会闪。
+      //   离开先等 150ms，期间再进来就取消；到点再用 :hover 确认指针是不是真的不在里面了。
+      const hoverEl = useRef(null)
+      const hoverTimer = useRef(null)
+      const cancelHoverTimer = () => { if (hoverTimer.current) { clearTimeout(hoverTimer.current); hoverTimer.current = null } }
+      const enterHover = () => { cancelHoverTimer(); setHovered(true) }
+      const leaveHover = () => {
+        cancelHoverTimer()
+        hoverTimer.current = setTimeout(() => {
+          hoverTimer.current = null
+          const el = hoverEl.current
+          try { if (el && el.matches && el.matches(':hover')) return } catch { /* ignore */ }
+          try { if (el && el.contains && el.contains(document.activeElement)) return } catch { /* ignore */ }
+          setHovered(false)
+        }, 150)
+      }
+      useEffect(() => () => { if (hoverTimer.current) clearTimeout(hoverTimer.current) }, [])
       const showList = pending.length > 0 && hovered
       // 展开/收起用 Web Animations API 直接对 height 做过渡（grid-template-rows 那种每帧重排会卡）
       const expandRef = useRef(null)
@@ -883,12 +900,13 @@ window.__ModuleLoader__.load({
         h(
           'div',
           {
+            ref: hoverEl,
             style: containerStyle,
             'data-dsh-session-broom': 'dock',
-            onMouseEnter: () => setHovered(true),
-            onMouseLeave: () => setHovered(false),
-            onFocus: () => setHovered(true),
-            onBlur: () => setHovered(false),
+            onMouseEnter: enterHover,
+            onMouseLeave: leaveHover,
+            onFocus: enterHover,
+            onBlur: leaveHover,
           },
           noticeBlock,
           deepOfferBlock,
