@@ -552,6 +552,7 @@ window.__ModuleLoader__.load({
       // 展开/收起用 Web Animations API 直接对 height 做过渡（grid-template-rows 那种每帧重排会卡）
       const expandRef = useRef(null)
       const expandAnim = useRef(null)
+      const innerAnim = useRef(null)
       const expandShown = useRef(false)
       const expandEl = useRef(null)
       useLayoutEffect(() => {
@@ -573,14 +574,52 @@ window.__ModuleLoader__.load({
           return
         }
         const from = showList ? 0 : full
-        const to = showList ? full : 0
         el.style.height = from + 'px'
         void el.offsetHeight
-        const anim = el.animate(
-          [{ height: from + 'px' }, { height: to + 'px' }],
-          { duration: 300, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' },
-        )
+        // 2026-12-25：果冻感 —— 高度先冲过头再回弹（0 → 104.5% → 98.5% → 100%），内容配一点 scaleY 挤压回弹
+        const heightFrames = showList
+          ? [
+              { height: '0px', offset: 0 },
+              { height: Math.round(full * 1.045) + 'px', offset: 0.58 },
+              { height: Math.round(full * 0.985) + 'px', offset: 0.8 },
+              { height: full + 'px', offset: 1 },
+            ]
+          : [
+              { height: full + 'px', offset: 0 },
+              { height: Math.round(full * 0.94) + 'px', offset: 0.35 },
+              { height: '0px', offset: 1 },
+            ]
+        const anim = el.animate(heightFrames, { duration: showList ? 520 : 260, easing: 'ease-in-out' })
         expandAnim.current = anim
+        // 布灵布灵：展开时一圈淡蓝亮光跟着弹一下
+        if (showList) {
+          el.animate(
+            [
+              { boxShadow: '0 0 0 0 rgba(140, 200, 255, 0)', offset: 0 },
+              { boxShadow: '0 0 0 4px rgba(140, 200, 255, 0.22)', offset: 0.4 },
+              { boxShadow: '0 0 0 0 rgba(140, 200, 255, 0)', offset: 1 },
+            ],
+            { duration: 620, easing: 'ease-out' },
+          )
+        }
+        if (inner && typeof inner.animate === 'function') {
+          if (innerAnim.current) { try { innerAnim.current.cancel() } catch { /* ignore */ } }
+          innerAnim.current = inner.animate(
+            showList
+              ? [
+                  { transform: 'scaleY(0.82)', offset: 0 },
+                  { transform: 'scaleY(1.035)', offset: 0.6 },
+                  { transform: 'scaleY(0.99)', offset: 0.8 },
+                  { transform: 'scaleY(1)', offset: 1 },
+                ]
+              : [
+                  { transform: 'scaleY(1)', offset: 0 },
+                  { transform: 'scaleY(0.95)', offset: 0.5 },
+                  { transform: 'scaleY(0.92)', offset: 1 },
+                ],
+            { duration: showList ? 520 : 240, easing: 'ease-out' },
+          )
+        }
         anim.onfinish = () => {
           if (expandAnim.current === anim) { expandAnim.current = null; el.style.height = showList ? 'auto' : '0px' }
         }
@@ -826,7 +865,7 @@ window.__ModuleLoader__.load({
           { ref: expandRef, style: { overflow: 'hidden', opacity: collapsed ? 0 : 1, transition: 'opacity 200ms ease' }, 'aria-hidden': collapsed ? true : undefined },
           h(
             'div',
-            { style: { display: 'flow-root' } },
+            { style: { display: 'flow-root', transformOrigin: 'top center' } },
             h('div', { style: { marginTop: 2, color: 'var(--dsw-alias-label-secondary)', fontSize: 12 } }, t('review.hint')),
             h(
               'div',
