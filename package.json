@@ -1,6 +1,6 @@
 {
   "name": "dsh-session-broom",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "description": "会话小扫帚：只清理本会话新产生且已确认的垃圾；不确定的先询问，达到文件阈值自动检索。Session-scoped garbage cleanup with conservative triage, user confirmation, and a configurable auto-scan threshold.",
   "type": "module",

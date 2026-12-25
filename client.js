@@ -700,6 +700,8 @@ window.__ModuleLoader__.load({
       }
 
       // 2026-12-25：「常规清理做完 → 要不要再来一次深度清理（交给当前会话 AI 自己清）」
+      const errorBlock = error ? h('div', { role: 'alert', style: { marginTop: 8, color: 'var(--dsw-alias-state-error-primary)', fontSize: 12 }, 'data-dsh-session-broom': 'error' }, t('review.error', { message: error })) : null
+
       const deepOfferBlock = deepOffer ? h(
         'div',
         { style: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 8 }, 'data-dsh-session-broom': 'deep-offer' },
@@ -786,7 +788,6 @@ window.__ModuleLoader__.load({
             }),
           ),
         ),
-        error ? h('div', { role: 'alert', style: { marginTop: 8, color: 'var(--dsw-alias-state-error-primary)', fontSize: 12 } }, t('review.error', { message: error })) : null,
         h(
           'div',
           { style: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 10 } },
@@ -831,6 +832,7 @@ window.__ModuleLoader__.load({
           { style: containerStyle, 'data-dsh-session-broom': 'dock' },
           noticeBlock,
           deepOfferBlock,
+          errorBlock,
           noticeBlock && reviewBlock ? h('div', { style: { height: 1, background: 'var(--dsw-alias-border-l1)', margin: '9px 0' } }) : null,
           reviewBlock,
         ),
