@@ -531,6 +531,43 @@ window.__ModuleLoader__.load({
       }, [deepRequest])
       // 2026-12-25：待确认面板平时收成一个小条，鼠标移上去（或键盘 focus）才展开完整列表
       const [hovered, setHovered] = useState(false)
+      const showList = pending.length > 0 && hovered
+      // 展开/收起用 Web Animations API 直接对 height 做过渡（grid-template-rows 那种每帧重排会卡）
+      const expandRef = useRef(null)
+      const expandAnim = useRef(null)
+      const expandShown = useRef(false)
+      const expandEl = useRef(null)
+      useLayoutEffect(() => {
+        const el = expandRef.current
+        if (!el) { expandEl.current = null; return }
+        if (expandEl.current !== el) {
+          expandEl.current = el
+          expandShown.current = showList
+          el.style.height = showList ? 'auto' : '0px'
+          return
+        }
+        if (expandAnim.current) { try { expandAnim.current.cancel() } catch { /* ignore */ } expandAnim.current = null }
+        const inner = el.firstElementChild
+        const full = inner ? Math.ceil(inner.getBoundingClientRect().height) : el.scrollHeight
+        const was = expandShown.current
+        expandShown.current = showList
+        if (was === showList) {
+          el.style.height = showList ? 'auto' : '0px'
+          return
+        }
+        const from = showList ? 0 : full
+        const to = showList ? full : 0
+        el.style.height = from + 'px'
+        void el.offsetHeight
+        const anim = el.animate(
+          [{ height: from + 'px' }, { height: to + 'px' }],
+          { duration: 300, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' },
+        )
+        expandAnim.current = anim
+        anim.onfinish = () => {
+          if (expandAnim.current === anim) { expandAnim.current = null; el.style.height = showList ? 'auto' : '0px' }
+        }
+      }, [showList, pending.length])
       const noticeTimer = useRef(null)
       const lastBatch = data?.lastBatch
 
@@ -766,21 +803,13 @@ window.__ModuleLoader__.load({
           h('span', { style: { fontWeight: 600, fontSize: 12.5 } }, t('review.collapsed', { count: pending.length })),
           collapsed ? h('span', { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 11.5 } }, t('review.hoverHint')) : null,
         ),
-        // 2026-12-25：展开/收起要有过渡（grid-template-rows 0fr↔1fr + 透明度），不能一下子跳出来
+        // 2026-12-25：展开/收起用 WAAPI 直接对 height 做过渡（平滑），别一下子跳出来
         h(
           'div',
-          {
-            style: {
-              display: 'grid',
-              gridTemplateRows: collapsed ? '0fr' : '1fr',
-              opacity: collapsed ? 0 : 1,
-              transition: 'grid-template-rows 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease',
-            },
-            'aria-hidden': collapsed ? true : undefined,
-          },
+          { ref: expandRef, style: { overflow: 'hidden', opacity: collapsed ? 0 : 1, transition: 'opacity 200ms ease' }, 'aria-hidden': collapsed ? true : undefined },
           h(
             'div',
-            { style: { overflow: 'hidden', minHeight: 0, transform: collapsed ? 'translateY(-6px)' : 'translateY(0)', transition: 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)' } },
+            { style: { display: 'flow-root' } },
             h('div', { style: { marginTop: 2, color: 'var(--dsw-alias-label-secondary)', fontSize: 12 } }, t('review.hint')),
             h(
               'div',
